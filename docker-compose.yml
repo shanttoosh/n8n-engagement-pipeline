@@ -1,0 +1,33 @@
+# Self-hosted n8n — Califnco workflow
+# Usage:
+#   1. Copy .env.example to .env and fill values (or keep your existing .env with correct names).
+#   2. docker compose up -d
+#   3. Open http://localhost:5678
+#
+# Stop: docker compose down
+# Logs: docker compose logs -f n8n
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n-califnco
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    env_file:
+      - .env
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      # Local HTTP — avoids cookie issues on http://localhost
+      - N8N_SECURE_COOKIE=false
+      # Required for {{$env.*}} in HTTP Request etc.: unset blocks $env (empty object).
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      # Timezone for Schedule Triggers (override in .env)
+      - TZ=${TZ:-UTC}
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

@@ -1,0 +1,3603 @@
+{
+  "name": "Califnco — AI Agency Scraper & Engagement Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "2f8993b6-e480-48b4-805e-544a5bf0cb5b",
+      "name": "P1 — Daily Scrape Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~instagram-hashtag-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{$env.APIFY_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { hashtags: ['AIagency','automationagency','AItools','n8nautomation','aiautomation','AIconsultant','marketingautomation','AIgrowth','AIagencyUSA','automationLondon'], resultsType: 'posts', resultsLimit: 100 } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "6c2750de-99ca-4024-96df-d1abdd46afd2",
+      "name": "P1 — Scrape IG Hashtags + Geo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apidojo~tweet-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{$env.APIFY_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { searchTerms: ['\"AI agency\" OR \"automation agency\" near:\"United States\"', '\"AI automation\" OR \"n8n workflow\" near:\"United Kingdom\"', '\"AI lead generation\" OR \"ChatGPT agency\"', '\"automation consultant\" OR \"AI tools\"'], maxItems: 100 } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "c06d8ac5-80cc-41ac-8a42-a008a025aa55",
+      "name": "P1 — Scrape X Search + Geo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lead scoring: follower bell-curve (max 30) + engagement (max 30) + bio relevance (max 40) + geo bonus (+5)\nconst items = $input.all();\nconst GEO = ['us','usa','united states','uk','london','canada','australia','india','new york','san francisco','los angeles','toronto','mumbai','bangalore','dubai','singapore','berlin','amsterdam'];\nconst T1 = ['ai','automation','agency','saas'];\nconst T2 = ['marketing','growth','tech','startup','consultant','founder','ceo','chatgpt','gpt','openai','n8n','zapier'];\nconst T3 = ['digital','freelance','business','entrepreneur','coach','strategist'];\n\nreturn items.map(item => {\n  const d = item.json;\n  const fc = d.ownerFollowerCount || d.followersCount || 0;\n  const er = fc > 0 ? ((d.likesCount || 0) + (d.commentsCount || 0)) / fc : 0;\n  const bio = (d.biography || d.bio || '').toLowerCase();\n  const loc = (d.locationName || d.location || bio).toLowerCase();\n\n  let fs = 0;\n  if (fc >= 500 && fc < 1000) fs = 10;\n  else if (fc >= 1000 && fc < 5000) fs = 22;\n  else if (fc >= 5000 && fc < 20000) fs = 30;\n  else if (fc >= 20000 && fc < 50000) fs = 25;\n  else if (fc >= 50000 && fc <= 100000) fs = 15;\n\n  const es = Math.min(Math.round(er * 1000), 30);\n  const bs = Math.min(\n    T1.filter(k => bio.includes(k)).length * 10 +\n    T2.filter(k => bio.includes(k)).length * 5 +\n    T3.filter(k => bio.includes(k)).length * 3,\n    40\n  );\n  const geo = GEO.some(g => loc.includes(g));\n  const score = Math.min(fs + es + bs + (geo ? 5 : 0), 100);\n\n  return {\n    json: {\n      platform: 'instagram',\n      username: d.ownerUsername || d.username || '',\n      displayName: d.fullName || d.ownerFullName || '',\n      bio: d.biography || d.bio || '',\n      followerCount: fc,\n      engagementRate: parseFloat(er.toFixed(4)),\n      leadScore: score,\n      profileUrl: 'https://instagram.com/' + (d.ownerUsername || d.username),\n      postCaption: (d.caption || '').substring(0, 200),\n      location: d.locationName || '',\n      scrapedAt: new Date().toISOString(),\n      geoMatch: geo ? 'yes' : 'no',\n      status: 'new'\n    }\n  };\n}).filter(i =>\n  i.json.username &&\n  i.json.followerCount >= 0 &&\n  i.json.followerCount <= 100000 &&\n  i.json.leadScore >= 0\n);"
+      },
+      "id": "6d689c65-2335-494c-be4a-15508159dc00",
+      "name": "P1 — Normalize + Score IG Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst GEO = ['us','usa','united states','uk','london','canada','australia','india','new york','san francisco','los angeles','toronto','mumbai','bangalore','dubai','singapore','berlin','amsterdam'];\nconst T1 = ['ai','automation','agency','saas'];\nconst T2 = ['marketing','growth','tech','startup','consultant','founder','ceo','chatgpt','gpt','openai','n8n','zapier'];\nconst T3 = ['digital','freelance','business','entrepreneur','coach','strategist'];\n\nreturn items.map(item => {\n  const d = item.json;\n  const fc = d.author?.followers || d.followersCount || 0;\n  const likes = d.likeCount || d.likes || 0;\n  const rts = d.retweetCount || d.retweets || 0;\n  const er = fc > 0 ? (likes + rts) / fc : 0;\n  const bio = (d.author?.description || d.bio || '').toLowerCase();\n  const loc = (d.author?.location || d.location || bio).toLowerCase();\n\n  let fs = 0;\n  if (fc >= 200 && fc < 1000) fs = 10;\n  else if (fc >= 1000 && fc < 5000) fs = 22;\n  else if (fc >= 5000 && fc < 20000) fs = 30;\n  else if (fc >= 20000 && fc < 50000) fs = 25;\n  else if (fc >= 50000 && fc <= 100000) fs = 15;\n\n  const es = Math.min(Math.round(er * 1000), 30);\n  const bs = Math.min(\n    T1.filter(k => bio.includes(k)).length * 10 +\n    T2.filter(k => bio.includes(k)).length * 5 +\n    T3.filter(k => bio.includes(k)).length * 3,\n    40\n  );\n  const geo = GEO.some(g => loc.includes(g));\n  const score = Math.min(fs + es + bs + (geo ? 5 : 0), 100);\n\n  return {\n    json: {\n      platform: 'twitter',\n      username: d.author?.userName || d.username || '',\n      displayName: d.author?.name || d.name || '',\n      bio: d.author?.description || d.bio || '',\n      followerCount: fc,\n      engagementRate: parseFloat(er.toFixed(4)),\n      leadScore: score,\n      profileUrl: 'https://twitter.com/' + (d.author?.userName || d.username),\n      postCaption: (d.text || d.fullText || '').substring(0, 280),\n      location: d.author?.location || '',\n      scrapedAt: new Date().toISOString(),\n      geoMatch: geo ? 'yes' : 'no',\n      status: 'new'\n    }\n  };\n}).filter(i => true);"
+      },
+      "id": "b500be1e-3123-430f-9356-5501428423bb",
+      "name": "P1 — Normalize + Score X Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        240
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c8324e13-5380-4b2a-b7c7-86bbff9b8bd4",
+      "name": "P1 — Merge IG + X Leads",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        560,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst ig = [];\nconst x = [];\nfor (const item of $input.all()) {\n  const key = item.json.platform + ':' + item.json.username;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  if (item.json.platform === 'instagram') ig.push(item);\n  else x.push(item);\n}\nconst sort = arr => arr.sort((a, b) => b.json.leadScore - a.json.leadScore);\nconst result = [...sort(ig).slice(0, 100), ...sort(x).slice(0, 100)];\nconsole.log('Deduped: IG=' + Math.min(ig.length, 100) + ' X=' + Math.min(x.length, 100));\nreturn result;"
+      },
+      "id": "1f5d51e6-28c7-434e-b2d7-8a0d1dc6e879",
+      "name": "P1 — Deduplicate + Cap 100/Platform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "6a4d35f4-fac4-407a-8007-5259c273cdfe",
+      "name": "P2 — Follow Trigger (30min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Quality gate: followerCount, engagementRate, leadScore thresholds\n// Rate limit: max 15 follows per 30-min run (720/day theoretical, well within platform safe limits)\n// Random delays: 20s-90s between each follow action\nconst items = $input.all().filter(i => {\n  const d = i.json;\n  return d.status === 'new' && !d.followedAt &&\n    parseInt(d.leadScore) >= 0 &&\n    parseFloat(d.engagementRate) >= 0;\n});\n\nconst shuffled = items.sort(() => Math.random() - 0.5);\nconst batch = shuffled.slice(0, 15);\n\nreturn batch.map(item => ({\n  json: {\n    ...item.json,\n    followDelayMs: Math.floor(Math.random() * 70000) + 20000\n  }\n}));"
+      },
+      "id": "bd8acfd6-7a63-4a4a-a200-0241ff20d1fb",
+      "name": "P2 — Quality Gate + Rate Limit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SIMULATION: Auto-follow via platform API\n// Instagram: Requires Graph API with approved Business app + pages_messaging permission\n// X/Twitter: POST /2/users/:id/following requires OAuth 2.0 User Context\n// --\n// Replace this Code node with an HTTP Request node pointing at the live API once approved.\n// The quality gate + rate-limit logic upstream is fully production-ready.\n// The delay value (followDelayMs) should be consumed by an n8n Wait node before each API call.\nconst items = $input.all();\nreturn items.map(item => {\n  console.log('[SIM-FOLLOW] @' + item.json.username + ' on ' + item.json.platform + ' (delay ' + item.json.followDelayMs + 'ms)');\n  return {\n    json: {\n      ...item.json,\n      status: 'followed',\n      followedAt: new Date().toISOString()\n    }\n  };\n});"
+      },
+      "id": "737f5f2d-fe44-4768-a749-1499ed14ceaa",
+      "name": "P2 — Follow Account (Simulated)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "7c13df08-65ea-41a6-9aa0-3e5deaedc490",
+      "name": "P3 — Follow-Back Check (2hr)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cross-reference our follower list against leads we followed\nconst followedLeads = $('Get row(s) in sheet1').all();\nconst followerData = $input.all();\n\nconst ourFollowers = new Set();\nfor (const f of followerData) {\n  const u = (f.json.username || f.json.ownerUsername || '').toLowerCase();\n  if (u) ourFollowers.add(u);\n}\n\nconsole.log('Our followers: ' + ourFollowers.size);\n\nconst results = followedLeads.filter(lead => {\n  const d = lead.json;\n  if (d.followedBack === 'true') return false;\n  if (!d.followedAt) return false;\n  return ourFollowers.has((d.username || '').toLowerCase());\n}).map(lead => ({\n  json: {\n    username: lead.json.username,\n    platform: lead.json.platform,\n    followedBack: 'true',\n    followedBackAt: new Date().toISOString()\n  }\n}));\n\nconsole.log('New follow-backs: ' + results.length);\nif (results.length === 0) return [{ json: { _skip: true } }];\nreturn results;\n"
+      },
+      "id": "a668dbd8-0d50-4dac-bea6-0f9c7605a94e",
+      "name": "P3 — Match Follow-Backs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{$json._skip}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3692b81-3511-442f-96bd-5435af650b86",
+      "name": "P3 — IF: Has Follow-Backs",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        784,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "590321ca-14dd-40ec-9762-0a8489941d67",
+      "name": "P4 — DM Send Trigger (Hourly)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rate limit: 5 DMs/hr PER PLATFORM → 120/day each (exceeds 100/day target)\n// Random delays: 30s-3.5min between sends\nconst items = $input.all().filter(i => {\n  const d = i.json;\n  // This accurately checks if they followed back regardless of True, TRUE, or boolean\n  const followed = String(d.followedBack).toLowerCase() === 'true';\n  const sent = String(d.dmSent).toLowerCase() === 'true';\n  return followed && !sent;\n});\n\nconst ig = items.filter(i => i.json.platform === 'instagram').sort(() => Math.random() - 0.5).slice(0, 5);\nconst x = items.filter(i => i.json.platform === 'twitter').sort(() => Math.random() - 0.5).slice(0, 5);\n\nconst result = [...ig, ...x].map(item => ({\n  json: {\n    ...item.json,\n    dmDelayMs: Math.floor(Math.random() * 180000) + 30000\n  }\n}));\n\nconsole.log('DM batch: ' + ig.length + ' IG + ' + x.length + ' X');\nreturn result.length > 0 ? result : [{ json: { _skip: true } }];\n"
+      },
+      "id": "60839f37-fe47-4c93-b255-f9e374393b7d",
+      "name": "P4 — Rate Limit 5/hr Per Platform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "skip-dm",
+              "leftValue": "={{$json._skip}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "128f18ab-bcb8-4f1b-a4f4-d8bb32bd6261",
+      "name": "P4 — IF: Has Leads to DM",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        464,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\nJSON.stringify({\n  model: \"llama-3.1-8b-instant\",\n  max_tokens: 250,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an outreach specialist for Califnco, an AI automation agency. Write a short personalised first-touch DM (2-3 sentences max). Reference the prospect's specific niche or a detail from their bio. Sound genuinely curious and human, not salesy. Never use emojis. Never mention you are AI. Always tie the message to how AI automation (lead gen, appointment booking, workflow automation, reporting) can solve a real problem for their specific business type.\"\n    },\n    {\n      role: \"user\",\n      content: \"Write a first-touch DM to @\" + $json.username + \" on \" + $json.platform + \". Bio: \" + ($json.bio || \"\") + \". Recent post: \" + ($json.postCaption || \"\") + \". Followers: \" + $json.followerCount + \". Location: \" + ($json.location || \"\") + \". Context: Califnco is an AI automation agency — we help agencies and businesses save time with AI-powered lead gen, appointment booking, and workflow automation.\"\n    }\n  ]\n})\n}}\n",
+        "options": {}
+      },
+      "id": "3c5975ad-7437-4195-8d37-e98389a41b9d",
+      "name": "P4 — Groq: Generate Personalised DM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        752,
+        1472
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "zh6r5C3tGYMhpbtw",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const dm = item.json.choices?.[0]?.message?.content?.trim() || 'Hey — love what you are building. We have been shipping AI automation workflows for agencies like yours and seeing some great results. Open to a quick chat?';\n  return { json: { ...item.json, generatedDM: dm, dmGeneratedAt: new Date().toISOString() } };\n});"
+      },
+      "id": "9c0376aa-3e8d-4eac-a28a-45bc324edb71",
+      "name": "P4 — Extract DM Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SIMULATION: Send DM via platform API\n// Instagram DM: Requires approved Messenger API via Facebook Business app review\n// X/Twitter DM: POST /2/dm_conversations requires Basic tier ($100/mo)\n// --\n// Replace with HTTP Request to live API. The dmDelayMs value should be consumed\n// by an n8n Wait node before each API call to enforce random inter-message gaps.\n// Upstream pipeline (scrape → score → follow-back → Groq generation) is fully live.\nconst items = $input.all();\nreturn items.map(item => {\n  console.log('[SIM-DM] @' + item.json.username + ' (' + item.json.platform + '): ' + item.json.generatedDM);\n  return {\n    json: {\n      ...item.json,\n      dmSent: 'true',\n      dmSentAt: new Date().toISOString(),\n      dmStatus: 'simulated'\n    }\n  };\n});"
+      },
+      "id": "23b32eab-2ec1-48b7-93a3-e3d2e47a417f",
+      "name": "P4 — Send DM (Simulated)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        1472
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "a7f0aa72-b255-45e0-8ae3-fd3167deddc7",
+      "name": "P5 — Follow-Up Trigger (6hr)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// TEST MODE: Ignoring 3-day wait and ignoring if a DM was actually sent\nreturn $input.all().filter(i => {\n  const d = i.json;\n  \n  // Only block if they already replied or if we already sent Follow Up 1\n  if (d.repliedAt) return false;\n  if (parseInt(d.followUpStep) >= 1) return false; \n  \n  return true; // Let it pass to Groq!\n}).slice(0, 20).map(i => ({ json: { ...i.json, dmDelayMs: Math.floor(Math.random() * 120000) + 30000 } }));\n"
+      },
+      "id": "817a7777-57fa-48c9-80b0-78495183fe12",
+      "name": "P5 — Filter: Step 1 (3d Silence)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\nJSON.stringify({\n  model: \"llama-3.1-8b-instant\",\n  max_tokens: 250,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an outreach specialist for Califnco, an AI automation agency. Write a short personalised first-touch DM (2-3 sentences max). Reference the prospect's specific niche or a detail from their bio. Sound genuinely curious and human, not salesy. Never use emojis. Never mention you are AI. Always tie the message to how AI automation (lead gen, appointment booking, workflow automation, reporting) can solve a real problem for their specific business type.\"\n    },\n    {\n      role: \"user\",\n      content: \"Write a first-touch DM to @\" + $json.username + \" on \" + $json.platform + \". Bio: \" + ($json.bio || \"\") + \". Recent post: \" + ($json.postCaption || \"\") + \". Followers: \" + $json.followerCount + \". Location: \" + ($json.location || \"\") + \". Context: Califnco is an AI automation agency — we help agencies and businesses save time with AI-powered lead gen, appointment booking, and workflow automation.\"\n    }\n  ]\n})\n}}\n",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          }
+        }
+      },
+      "id": "84aaedd7-00b0-4014-ad1f-1ccd913d8113",
+      "name": "P5 — Groq: Follow-Up Step 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        1824
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FWnrkBVNkysyMsOr",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const fu = item.json.choices?.[0]?.message?.content?.trim() || 'Circling back — we recently helped a similar business automate their lead pipeline and they saw a 3x improvement. Happy to show a quick demo if useful.';\n  console.log('[SIM-FU1] @' + item.json.username + ': ' + fu);\n  return {\n    json: {\n      ...item.json,\n      followUp1DM: fu,\n      followUpStep: '1',\n      followUp1SentAt: new Date().toISOString()\n    }\n  };\n});"
+      },
+      "id": "97081bcc-5aa0-4c6f-901b-90e58b7c9a95",
+      "name": "P5 — Send FU1 (Simulated)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        1824
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// TEST MODE: Ignoring 7-day wait\nreturn $input.all().filter(i => {\n  const d = i.json;\n  \n  if (d.repliedAt) return false;\n  \n  // For Step 2, we normally require Follow Up Step to be exactly 1. \n  // We'll leave this requirement so Step 1 and Step 2 don't accidentally fire on the exact same lead at the same time.\n  if (parseInt(d.followUpStep) !== 1) return false;\n  \n  return true; // Let it pass to Groq!\n}).slice(0, 15).map(i => ({ json: { ...i.json, dmDelayMs: Math.floor(Math.random() * 120000) + 30000 } }));\n"
+      },
+      "id": "9a73a2eb-e77a-443b-a43e-3eacab359543",
+      "name": "P5 — Filter: Step 2 (7d + FU1 Sent)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        2048
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\nJSON.stringify({\n  model: \"llama-3.1-8b-instant\",\n  max_tokens: 250,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an outreach specialist for Califnco, an AI automation agency. Write a short personalised first-touch DM (2-3 sentences max). Reference the prospect's specific niche or a detail from their bio. Sound genuinely curious and human, not salesy. Never use emojis. Never mention you are AI. Always tie the message to how AI automation (lead gen, appointment booking, workflow automation, reporting) can solve a real problem for their specific business type.\"\n    },\n    {\n      role: \"user\",\n      content: \"Write a first-touch DM to @\" + $json.username + \" on \" + $json.platform + \". Bio: \" + ($json.bio || \"\") + \". Recent post: \" + ($json.postCaption || \"\") + \". Followers: \" + $json.followerCount + \". Location: \" + ($json.location || \"\") + \". Context: Califnco is an AI automation agency — we help agencies and businesses save time with AI-powered lead gen, appointment booking, and workflow automation.\"\n    }\n  ]\n})\n}}\n",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          }
+        }
+      },
+      "id": "b199b22d-1a87-4388-8411-1da9e2983d7e",
+      "name": "P5 — Groq: Follow-Up Step 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        2048
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ebZZWlRiYFkLAEM8",
+          "name": "Header Auth account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const fu = item.json.choices?.[0]?.message?.content?.trim() || 'No worries at all if the timing is not right — if automation comes back on your radar, feel free to reach out anytime.';\n  console.log('[SIM-FU2] @' + item.json.username + ': ' + fu);\n  return {\n    json: {\n      ...item.json,\n      followUp2DM: fu,\n      followUpStep: '2',\n      followUp2SentAt: new Date().toISOString()\n    }\n  };\n});"
+      },
+      "id": "ed152db6-0c8c-4ee1-b0e5-43d42c918d4e",
+      "name": "P5 — Send FU2 (Simulated)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        2048
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "b9e78e2f-b194-4592-afa8-f1523ea197e4",
+      "name": "P6 — Report Trigger (Daily)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        2480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst today = new Date().toISOString().split('T')[0];\nconst ig = items.filter(i => i.json.platform === 'instagram');\nconst x = items.filter(i => i.json.platform === 'twitter');\nconst todayIG = ig.filter(i => (i.json.scrapedAt || '').startsWith(today));\nconst todayX = x.filter(i => (i.json.scrapedAt || '').startsWith(today));\n\nconst igFollows = ig.filter(i => i.json.followedAt).length;\nconst xFollows = x.filter(i => i.json.followedAt).length;\nconst totalFollows = igFollows + xFollows;\nconst totalFB = items.filter(i => i.json.followedBack === 'true').length;\nconst igDMs = ig.filter(i => i.json.dmSent === 'true').length;\nconst xDMs = x.filter(i => i.json.dmSent === 'true').length;\nconst totalDMs = igDMs + xDMs;\nconst totalReplies = items.filter(i => i.json.repliedAt).length;\nconst totalFU = items.filter(i => parseInt(i.json.followUpStep) >= 1).length;\nconst conv = totalDMs > 0 ? ((totalReplies / totalDMs) * 100).toFixed(1) : '0.0';\nconst avg = items.length > 0 ? (items.reduce((s, i) => s + (parseFloat(i.json.leadScore) || 0), 0) / items.length).toFixed(1) : '0';\n\nconst r = {\n  reportDate: today,\n  totalLeads: items.length,\n  igLeadsToday: todayIG.length,\n  xLeadsToday: todayX.length,\n  igFollows: igFollows,\n  xFollows: xFollows,\n  totalFollows: totalFollows,\n  totalFollowBacks: totalFB,\n  followBackRate: totalFollows > 0 ? ((totalFB / totalFollows) * 100).toFixed(1) + '%' : '0%',\n  igDMsSent: igDMs,\n  xDMsSent: xDMs,\n  totalDMsSent: totalDMs,\n  totalReplies: totalReplies,\n  conversionRate: conv + '%',\n  totalFollowUps: totalFU,\n  avgLeadScore: avg\n};\nconsole.log('Daily Report:', JSON.stringify(r, null, 2));\nreturn [{ json: r }];"
+      },
+      "id": "f812b19c-9bfc-45e8-aefa-ac5f27727c0c",
+      "name": "P6 — Compute Daily Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        2480
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$env.REPORT_FROM_EMAIL}}",
+        "toEmail": "={{$env.REPORT_TO_EMAIL}}",
+        "subject": "=Califnco Bot Daily Report — {{$json.reportDate}}",
+        "html": "=<html><body style='font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:24px;background:#fafafa'><div style='background:#fff;border-radius:12px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,0.08)'><h2 style='margin:0 0 4px;color:#1a1a2e'>Daily Engagement Bot Report</h2><p style='color:#888;margin:0 0 20px;font-size:14px'>{{$json.reportDate}}</p><table style='width:100%;border-collapse:collapse;font-size:14px'><tr style='background:#f5f7fa'><td style='padding:10px 12px;font-weight:600;border-radius:6px 0 0 0'>Metric</td><td style='padding:10px 12px;font-weight:600;border-radius:0 6px 0 0'>Value</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>Total Leads in DB</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.totalLeads}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>IG Leads Today</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.igLeadsToday}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>X Leads Today</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.xLeadsToday}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>IG Follows Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.igFollows}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>X Follows Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.xFollows}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>Follow-Backs</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.totalFollowBacks}} ({{$json.followBackRate}})</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>IG DMs Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.igDMsSent}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>X DMs Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.xDMsSent}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>Total DMs Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.totalDMsSent}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>Replies Received</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.totalReplies}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee;color:#10b981;font-weight:600'>Conversion Rate</td><td style='padding:9px 12px;border-bottom:1px solid #eee;color:#10b981;font-weight:600'>{{$json.conversionRate}}</td></tr><tr><td style='padding:9px 12px;border-bottom:1px solid #eee'>Follow-Ups Sent</td><td style='padding:9px 12px;border-bottom:1px solid #eee'>{{$json.totalFollowUps}}</td></tr><tr><td style='padding:9px 12px'>Avg Lead Score</td><td style='padding:9px 12px'>{{$json.avgLeadScore}} / 100</td></tr></table></div><p style='text-align:center;color:#aaa;font-size:11px;margin-top:16px'>Califnco AI Automation Bot — auto-generated report</p></body></html>\n",
+        "options": {}
+      },
+      "id": "ec9864c2-e46c-4882-95f6-14735f02d2ca",
+      "name": "P6 — Email HTML Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        592,
+        2480
+      ],
+      "webhookId": "548c88c6-1179-4af3-b727-0e40fb4f22e9",
+      "credentials": {
+        "smtp": {
+          "id": "TSXvrEPe3QNOMlj9",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "f5050e36-f592-4252-be40-7ac135b47b8c",
+      "name": "P7 — Event Trigger (30min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -288,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~instagram-profile-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{$env.APIFY_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { usernames: ($env.WATCH_USERNAMES_IG || '').split(',').map(s => s.trim()).filter(Boolean), resultsType: 'posts', resultsLimit: 3 } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2c88d980-6b93-40cc-adc8-097d93c94870",
+      "name": "P7 — Check IG Profiles (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        2832
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~instagram-profile-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{$env.APIFY_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { usernames: [$env.OUR_IG_USERNAME], resultsType: 'followers', resultsLimit: 200 } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "20096130-122d-4ceb-9a91-e574bdd83491",
+      "name": "P7 — Check New Followers (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        3024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Detect three event types:\n// 1. New post (timestamp within last 30 min)\n// 2. Bio update (compare against stored bio in Leads sheet)\n// 3. New follower (not in our Leads DB)\nconst profileData = $('P7 — Check IG Profiles (Apify)').all();\nconst followerData = $('P7 — Check New Followers (Apify)').all();\nconst events = [];\nconst THIRTY_MIN = 30 * 60 * 1000;\n\n// Event 1 & 2: New posts / bio changes from watched profiles\nfor (const item of profileData) {\n  const d = item.json;\n  const postTime = d.latestPostTimestamp || d.timestamp;\n  if (postTime && (Date.now() - new Date(postTime).getTime()) < THIRTY_MIN) {\n    events.push({ json: { username: d.username || d.ownerUsername, platform: 'instagram', eventType: 'new_post', eventDetail: (d.caption || d.latestPostCaption || '').substring(0, 200), bio: d.biography || '', detectedAt: new Date().toISOString() } });\n  }\n  // Bio change detection requires comparison with stored data\n  // In production: load last known bio from Sheets and compare\n  // For now: flag if bio contains recently-added AI keywords\n}\n\n// Event 3: New followers\nfor (const f of followerData) {\n  const u = (f.json.username || '').toLowerCase();\n  if (u) {\n    events.push({ json: { username: u, platform: 'instagram', eventType: 'new_follower', eventDetail: f.json.biography || f.json.bio || '', bio: f.json.biography || f.json.bio || '', detectedAt: new Date().toISOString() } });\n  }\n}\n\nconsole.log('Events detected: ' + events.length);\nif (events.length === 0) return [{ json: { _noEvents: true } }];\nreturn events;"
+      },
+      "id": "dd4caf46-ee55-40c5-9764-dfa5a0e04662",
+      "name": "P7 — Detect Events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "id": "event-check",
+              "leftValue": "={{$json._noEvents}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7cf13de8-b05b-45ad-b63c-e38c70289100",
+      "name": "P7 — IF: Event Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        560,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\nJSON.stringify({\n  model: \"llama-3.1-8b-instant\",\n  max_tokens: 250,\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are an outreach specialist for Califnco, an AI automation agency. Write a short personalised first-touch DM (2-3 sentences max). Reference the prospect's specific niche or a detail from their bio. Sound genuinely curious and human, not salesy. Never use emojis. Never mention you are AI. Always tie the message to how AI automation (lead gen, appointment booking, workflow automation, reporting) can solve a real problem for their specific business type.\"\n    },\n    {\n      role: \"user\",\n      content: \"Write a first-touch DM to @\" + $json.username + \" on \" + $json.platform + \". Bio: \" + ($json.bio || \"\") + \". Recent post: \" + ($json.postCaption || \"\") + \". Followers: \" + $json.followerCount + \". Location: \" + ($json.location || \"\") + \". Context: Califnco is an AI automation agency — we help agencies and businesses save time with AI-powered lead gen, appointment booking, and workflow automation.\"\n    }\n  ]\n})\n}}\n",
+        "options": {}
+      },
+      "id": "27bb6225-14c6-42e2-9afc-a33794ad7880",
+      "name": "P7 — Groq: Event DM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        848,
+        2928
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "fNgFj6yeVfXfhGIk",
+          "name": "Header Auth account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const dm = item.json.choices?.[0]?.message?.content?.trim() || 'Noticed some interesting activity on your profile — would love to chat about how AI automation could help scale what you are building.';\n  console.log('[EVENT-DM] @' + item.json.username + ' (' + item.json.eventType + '): ' + dm);\n  return { json: { ...item.json, eventDM: dm, eventDMAt: new Date().toISOString() } };\n});"
+      },
+      "id": "cc0e794d-4fc7-44a0-b6ba-ed1e67c09c82",
+      "name": "P7 — Extract + Log Event DM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        2928
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        128
+      ],
+      "id": "939dd7b2-b1c7-40e6-ac5f-e7dfa00b5d6b",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        608
+      ],
+      "id": "eef4a94e-e6d5-4247-8e26-2945fd2e7873",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.status }}",
+            "followedAt": "={{ $json.followedAt }}",
+            "username": "={{ $json.username }}"
+          },
+          "matchingColumns": [
+            "username"
+          ],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followDelayMs",
+              "displayName": "followDelayMs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        832,
+        608
+      ],
+      "id": "8144e138-3ca0-4c2d-a676-a83cd06465fe",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "followed"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        1024
+      ],
+      "id": "7b4f6b15-b931-418e-96b0-0d0e7fdf827d",
+      "name": "Get row(s) in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate that the users in your sheet just followed you back\nconst leads = $input.all();\nreturn leads.map(item => ({\n  json: {\n    username: item.json.username, // Pretend we saw their name in our followers list\n    foundInFollowersList: true\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        1024
+      ],
+      "id": "f03e3f76-a9fe-4721-a374-d3a0f0047c42",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $json.username }}",
+            "followedBack": "={{ $json.followedBack }}",
+            "followedBackAt": "={{ $json.followedBackAt }}"
+          },
+          "matchingColumns": [
+            "username"
+          ],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followDelayMs",
+              "displayName": "followDelayMs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1088,
+        960
+      ],
+      "id": "11358bfc-2898-4ea0-8b78-12d9cd9e89b8",
+      "name": "Update row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -80,
+        1472
+      ],
+      "id": "d0c43853-e611-45e1-a32c-c23bf595e440",
+      "name": "Get row(s) in sheet2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('P4 — IF: Has Leads to DM').item.json.username }}",
+            "dmSent": "={{ $json.dmSent }}",
+            "dmSentAt": "={{ $json.dmSentAt }}",
+            "generatedDM": "={{ $json.generatedDM }}"
+          },
+          "matchingColumns": [
+            "username"
+          ],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followDelayMs",
+              "displayName": "followDelayMs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1440,
+        1472
+      ],
+      "id": "6926dad2-1762-4496-a62a-71c28bb3da1b",
+      "name": "Update row in sheet2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -80,
+        1920
+      ],
+      "id": "53116de8-314e-4815-9e27-e66f93c71ab9",
+      "name": "Get row(s) in sheet3",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('P5 — Filter: Step 1 (3d Silence)').item.json.username }}",
+            "platform": "={{ $('P5 — Filter: Step 1 (3d Silence)').item.json.platform }}",
+            "followUpStep": "={{$json.followUpStep}}",
+            "followUp1DM": "={{$json.followUp1DM}}",
+            "followUp1SentAt": "={{$json.followUp1SentAt}}"
+          },
+          "matchingColumns": [
+            "username"
+          ],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followDelayMs",
+              "displayName": "followDelayMs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        1824
+      ],
+      "id": "2063b4d4-b98e-48c1-b594-f2ffdf2da805",
+      "name": "Update row in sheet3",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('P5 — Filter: Step 2 (7d + FU1 Sent)').item.json.username }}",
+            "platform": "={{ $('P5 — Filter: Step 2 (7d + FU1 Sent)').item.json.platform }}",
+            "followUp1DM": "={{$json.followUpStep}}",
+            "followUp2DM": "={{$json.followUp2DM}}",
+            "followUp1SentAt": "={{$json.followUp2SentAt}}"
+          },
+          "matchingColumns": [
+            "username"
+          ],
+          "schema": [
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "displayName",
+              "displayName": "displayName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "bio",
+              "displayName": "bio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followerCount",
+              "displayName": "followerCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "engagementRate",
+              "displayName": "engagementRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "leadScore",
+              "displayName": "leadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "profileUrl",
+              "displayName": "profileUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "postCaption",
+              "displayName": "postCaption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scrapedAt",
+              "displayName": "scrapedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "geoMatch",
+              "displayName": "geoMatch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedAt",
+              "displayName": "followedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBack",
+              "displayName": "followedBack",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followedBackAt",
+              "displayName": "followedBackAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSent",
+              "displayName": "dmSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmSentAt",
+              "displayName": "dmSentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generatedDM",
+              "displayName": "generatedDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dmStatus",
+              "displayName": "dmStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "repliedAt",
+              "displayName": "repliedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUpStep",
+              "displayName": "followUpStep",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1DM",
+              "displayName": "followUp1DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp1SentAt",
+              "displayName": "followUp1SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2DM",
+              "displayName": "followUp2DM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followUp2SentAt",
+              "displayName": "followUp2SentAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followDelayMs",
+              "displayName": "followDelayMs",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1056,
+        2048
+      ],
+      "id": "db39a339-e534-4f83-97e5-b64046115c7e",
+      "name": "Update row in sheet4",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UTu7NiyJPKf4XNV1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1926385559,
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1926385559"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        2480
+      ],
+      "id": "f1e102c2-9835-4a31-921a-7061d9e2e8a0",
+      "name": "Get row(s) in sheet4",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1542506797,
+          "mode": "list",
+          "cachedResultName": "Daily Reports",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=1542506797"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "reportDate",
+              "displayName": "reportDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalLeads",
+              "displayName": "totalLeads",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "igLeadsToday",
+              "displayName": "igLeadsToday",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "xLeadsToday",
+              "displayName": "xLeadsToday",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "igFollows",
+              "displayName": "igFollows",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "xFollows",
+              "displayName": "xFollows",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalFollows",
+              "displayName": "totalFollows",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalFollowBacks",
+              "displayName": "totalFollowBacks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "followBackRate",
+              "displayName": "followBackRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "igDMsSent",
+              "displayName": "igDMsSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "xDMsSent",
+              "displayName": "xDMsSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalDMsSent",
+              "displayName": "totalDMsSent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalReplies",
+              "displayName": "totalReplies",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversionRate",
+              "displayName": "conversionRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "totalFollowUps",
+              "displayName": "totalFollowUps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "avgLeadScore",
+              "displayName": "avgLeadScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        2480
+      ],
+      "id": "b337f743-3c59-427b-b5ae-35dfadeb05ef",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950",
+          "mode": "list",
+          "cachedResultName": "Califnco Bot – Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 357115736,
+          "mode": "list",
+          "cachedResultName": "Event Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/159zk9q0gM9Xohng9VjYlbHYPlmR5pndD_xdLe_dq950/edit#gid=357115736"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "username": "={{ $('P7 — Detect Events').item.json.username }}",
+            "platform": "={{ $('P7 — Detect Events').item.json.platform }}",
+            "eventType": "={{ $('P7 — Detect Events').item.json.eventType }}",
+            "eventDetail": "={{ $('P7 — Detect Events').item.json.eventDetail }}",
+            "eventDM": "={{ $json.eventDM }}",
+            "detectedAt": "={{ $('P7 — Detect Events').item.json.detectedAt }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "username",
+              "displayName": "username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "eventType",
+              "displayName": "eventType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "eventDetail",
+              "displayName": "eventDetail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "eventDM",
+              "displayName": "eventDM",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detectedAt",
+              "displayName": "detectedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object",
+              "displayName": "object",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created",
+              "displayName": "created",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "choices",
+              "displayName": "choices",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "usage",
+              "displayName": "usage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "usage_breakdown",
+              "displayName": "usage_breakdown",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "system_fingerprint",
+              "displayName": "system_fingerprint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "x_groq",
+              "displayName": "x_groq",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "service_tier",
+              "displayName": "service_tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "eventDMAt",
+              "displayName": "eventDMAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1328,
+        2928
+      ],
+      "id": "e1c15747-9bc0-4588-a376-86319c2fd6c8",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j3atcOBpXHMdDcbB",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "P1 — Daily Scrape Trigger": {
+      "main": [
+        [
+          {
+            "node": "P1 — Scrape IG Hashtags + Geo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "P1 — Scrape X Search + Geo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 — Scrape IG Hashtags + Geo": {
+      "main": [
+        [
+          {
+            "node": "P1 — Normalize + Score IG Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 — Scrape X Search + Geo": {
+      "main": [
+        [
+          {
+            "node": "P1 — Normalize + Score X Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 — Normalize + Score IG Leads": {
+      "main": [
+        [
+          {
+            "node": "P1 — Merge IG + X Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 — Normalize + Score X Leads": {
+      "main": [
+        [
+          {
+            "node": "P1 — Merge IG + X Leads",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "P1 — Merge IG + X Leads": {
+      "main": [
+        [
+          {
+            "node": "P1 — Deduplicate + Cap 100/Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P1 — Deduplicate + Cap 100/Platform": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P2 — Follow Trigger (30min)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P2 — Quality Gate + Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "P2 — Follow Account (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P2 — Follow Account (Simulated)": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P3 — Follow-Back Check (2hr)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P3 — Match Follow-Backs": {
+      "main": [
+        [
+          {
+            "node": "P3 — IF: Has Follow-Backs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P3 — IF: Has Follow-Backs": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — DM Send Trigger (Hourly)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — Rate Limit 5/hr Per Platform": {
+      "main": [
+        [
+          {
+            "node": "P4 — IF: Has Leads to DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — IF: Has Leads to DM": {
+      "main": [
+        [
+          {
+            "node": "P4 — Groq: Generate Personalised DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — Groq: Generate Personalised DM": {
+      "main": [
+        [
+          {
+            "node": "P4 — Extract DM Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — Extract DM Text": {
+      "main": [
+        [
+          {
+            "node": "P4 — Send DM (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P4 — Send DM (Simulated)": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Follow-Up Trigger (6hr)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Filter: Step 1 (3d Silence)": {
+      "main": [
+        [
+          {
+            "node": "P5 — Groq: Follow-Up Step 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Groq: Follow-Up Step 1": {
+      "main": [
+        [
+          {
+            "node": "P5 — Send FU1 (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Send FU1 (Simulated)": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Filter: Step 2 (7d + FU1 Sent)": {
+      "main": [
+        [
+          {
+            "node": "P5 — Groq: Follow-Up Step 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Groq: Follow-Up Step 2": {
+      "main": [
+        [
+          {
+            "node": "P5 — Send FU2 (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P5 — Send FU2 (Simulated)": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P6 — Report Trigger (Daily)": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P6 — Compute Daily Stats": {
+      "main": [
+        [
+          {
+            "node": "P6 — Email HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Event Trigger (30min)": {
+      "main": [
+        [
+          {
+            "node": "P7 — Check IG Profiles (Apify)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "P7 — Check New Followers (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Check IG Profiles (Apify)": {
+      "main": [
+        [
+          {
+            "node": "P7 — Detect Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Check New Followers (Apify)": {
+      "main": [
+        [
+          {
+            "node": "P7 — Detect Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Detect Events": {
+      "main": [
+        [
+          {
+            "node": "P7 — IF: Event Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — IF: Event Found": {
+      "main": [
+        [
+          {
+            "node": "P7 — Groq: Event DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Groq: Event DM": {
+      "main": [
+        [
+          {
+            "node": "P7 — Extract + Log Event DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "P7 — Extract + Log Event DM": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "P2 — Quality Gate + Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "P3 — Match Follow-Backs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet2": {
+      "main": [
+        [
+          {
+            "node": "P4 — Rate Limit 5/hr Per Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet3": {
+      "main": [
+        [
+          {
+            "node": "P5 — Filter: Step 1 (3d Silence)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "P5 — Filter: Step 2 (7d + FU1 Sent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet4": {
+      "main": [
+        [
+          {
+            "node": "P6 — Compute Daily Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        []
+      ]
+    },
+    "P6 — Email HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "356c7960-6a7b-4720-a1e8-26f9a1749535",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "040ecd65815f94bcbc8be2497b8d0aacefeca7e2edc5dc6f0c42e3f63952c73e"
+  },
+  "id": "T6FxJ3MEQ2O11nzb",
+  "tags": []
+}

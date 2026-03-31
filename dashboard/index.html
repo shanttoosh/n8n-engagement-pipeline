@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Califnco — Engagement Bot Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #0d1420;
+    --surface2: #111927;
+    --border: #1e2d45;
+    --accent: #00e5ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #4a6280;
+    --mono: 'Space Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); min-height: 100vh; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  .everything { position: relative; z-index: 1; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px; border-bottom: 1px solid var(--border);
+    background: rgba(8,12,20,0.8); backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-mark {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 14px; font-weight: 700; color: #fff;
+  }
+  .logo-text { font-family: var(--mono); font-size: 13px; letter-spacing: 0.08em; color: var(--muted); }
+  .logo-text span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .live-badge {
+    display: flex; align-items: center; gap: 6px; padding: 4px 12px;
+    border: 1px solid rgba(16,185,129,0.3); border-radius: 20px;
+    font-family: var(--mono); font-size: 11px; color: var(--accent3);
+    background: rgba(16,185,129,0.05);
+  }
+  .live-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent3);
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+  .last-updated { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .btn-refresh {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 6px 14px; border-radius: 6px; font-family: var(--mono);
+    font-size: 11px; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-refresh:hover { border-color: var(--accent); color: var(--accent); }
+
+  main { padding: 32px; max-width: 1400px; margin: 0 auto; }
+  .section-label {
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.15em;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 16px; margin-bottom: 40px;
+  }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; position: relative; overflow: hidden;
+    transition: border-color 0.2s, transform 0.2s; cursor: default;
+    animation: fadeUp 0.5s ease both;
+  }
+  .kpi-card:hover { border-color: rgba(0,229,255,0.3); transform: translateY(-2px); }
+  .kpi-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent); opacity: 0; transition: opacity 0.2s;
+  }
+  .kpi-card:hover::before { opacity: 1; }
+  .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+  .kpi-value { font-family: var(--mono); font-size: 28px; font-weight: 700; line-height: 1; margin-bottom: 6px; }
+  .kpi-value.accent { color: var(--accent); }
+  .kpi-value.green { color: var(--accent3); }
+  .kpi-value.purple { color: #a78bfa; }
+  .kpi-sub { font-size: 12px; color: var(--muted); }
+  .kpi-delta { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-family: var(--mono); }
+  .kpi-delta.up { color: var(--accent3); background: rgba(16,185,129,0.1); }
+
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 40px; }
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; animation: fadeUp 0.5s ease 0.2s both;
+  }
+  .chart-title { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+  .chart-sub { font-size: 11px; color: var(--muted); margin-bottom: 20px; }
+
+  .bar-chart { display: flex; flex-direction: column; gap: 10px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; }
+  .bar-label { font-family: var(--mono); font-size: 10px; color: var(--muted); width: 56px; flex-shrink: 0; }
+  .bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 1s cubic-bezier(0.4,0,0.2,1); width: 0; }
+  .bar-val { font-family: var(--mono); font-size: 10px; color: var(--muted); width: 30px; text-align: right; }
+
+  .funnel { display: flex; flex-direction: column; gap: 6px; }
+  .funnel-step { display: flex; flex-direction: column; gap: 4px; }
+  .funnel-bar-wrap { display: flex; align-items: center; gap: 10px; }
+  .funnel-track { flex: 1; height: 28px; background: var(--border); border-radius: 6px; overflow: hidden; position: relative; }
+  .funnel-fill { height: 100%; border-radius: 6px; transition: width 1.2s cubic-bezier(0.4,0,0.2,1); width: 0; display: flex; align-items: center; padding: 0 10px; }
+  .funnel-fill span { font-family: var(--mono); font-size: 11px; color: rgba(255,255,255,0.9); white-space: nowrap; }
+  .funnel-count { font-family: var(--mono); font-size: 12px; color: var(--muted); width: 40px; text-align: right; }
+  .funnel-arrow { text-align: center; color: var(--border); font-size: 12px; margin: 2px 0; }
+
+  .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .donut-svg-wrap { position: relative; }
+  .donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+  .donut-center-value { font-family: var(--mono); font-size: 24px; font-weight: 700; line-height: 1; }
+  .donut-center-label { font-size: 10px; color: var(--muted); margin-top: 4px; }
+  .donut-legend { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .legend-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .legend-name { color: var(--muted); flex: 1; }
+  .legend-val { font-family: var(--mono); font-size: 11px; }
+
+  .bottom-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .feed-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; animation: fadeUp 0.5s ease 0.35s both;
+  }
+  .feed-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+  .feed-list::-webkit-scrollbar { width: 4px; }
+  .feed-list::-webkit-scrollbar-track { background: transparent; }
+  .feed-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .feed-item {
+    display: flex; align-items: flex-start; gap: 12px; padding: 12px 0;
+    border-bottom: 1px solid var(--border); animation: slideIn 0.3s ease both;
+  }
+  .feed-item:last-child { border-bottom: none; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+  .feed-icon {
+    width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center;
+    justify-content: center; font-size: 12px; flex-shrink: 0; margin-top: 2px;
+  }
+  .feed-icon.dm { background: rgba(0,229,255,0.1); color: var(--accent); }
+  .feed-icon.follow { background: rgba(124,58,237,0.1); color: #a78bfa; }
+  .feed-icon.reply { background: rgba(16,185,129,0.1); color: var(--accent3); }
+  .feed-icon.event { background: rgba(245,158,11,0.1); color: #fbbf24; }
+  .feed-content { flex: 1; }
+  .feed-title { font-size: 13px; margin-bottom: 2px; }
+  .feed-title strong { color: var(--accent); font-weight: 500; }
+  .feed-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); display: flex; gap: 8px; }
+  .feed-platform { padding: 1px 6px; border-radius: 3px; font-size: 9px; }
+  .feed-platform.ig { background: rgba(225,48,108,0.15); color: #f06292; }
+  .feed-platform.x { background: rgba(255,255,255,0.08); color: #aaa; }
+  .feed-score { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 3px; background: rgba(0,229,255,0.08); color: var(--accent); }
+
+  .mini-table { width: 100%; border-collapse: collapse; }
+  .mini-table th { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 8px 12px 0; text-align: left; border-bottom: 1px solid var(--border); }
+  .mini-table td { font-size: 12px; padding: 10px 8px 10px 0; border-bottom: 1px solid rgba(30,45,69,0.5); }
+  .mini-table tr:last-child td { border-bottom: none; }
+  .score-bar { display: flex; align-items: center; gap: 6px; }
+  .score-track { flex: 1; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; max-width: 60px; }
+  .score-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 1s ease; }
+  .score-num { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .status-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-family: var(--mono); }
+  .status-pill.sent { background: rgba(0,229,255,0.1); color: var(--accent); }
+  .status-pill.replied { background: rgba(16,185,129,0.1); color: var(--accent3); }
+  .status-pill.followed { background: rgba(124,58,237,0.1); color: #a78bfa; }
+  .status-pill.new { background: rgba(255,255,255,0.05); color: var(--muted); }
+  .status-pill.fu1 { background: rgba(245,158,11,0.1); color: #fbbf24; }
+  .status-pill.fu2 { background: rgba(239,68,68,0.1); color: #f87171; }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="everything">
+<header>
+  <div class="logo">
+    <div class="logo-mark">CF</div>
+    <div>
+      <div style="font-family:var(--mono);font-size:14px;letter-spacing:0.04em">CALIFNCO</div>
+      <div class="logo-text"><span>ENGAGEMENT</span> BOT &middot; DASHBOARD</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <div class="last-updated" id="lastUpdated">Updated just now</div>
+    <button class="btn-refresh" onclick="refreshData()">&#x21bb; Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div class="section-label">Key Metrics &mdash; Today</div>
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-label">Leads Scraped</div><div class="kpi-value accent" id="kpiLeads">&mdash;</div><div class="kpi-sub"><span class="kpi-delta up" id="kpiLeadsDelta"></span></div></div>
+    <div class="kpi-card"><div class="kpi-label">IG Follows</div><div class="kpi-value" id="kpiIGFollows">&mdash;</div><div class="kpi-sub">Instagram</div></div>
+    <div class="kpi-card"><div class="kpi-label">X Follows</div><div class="kpi-value" id="kpiXFollows">&mdash;</div><div class="kpi-sub">Twitter / X</div></div>
+    <div class="kpi-card"><div class="kpi-label">Follow-Back Rate</div><div class="kpi-value accent" id="kpiFBRate">&mdash;</div><div class="kpi-sub">Of total follows</div></div>
+    <div class="kpi-card"><div class="kpi-label">IG DMs Sent</div><div class="kpi-value purple" id="kpiIGDMs">&mdash;</div><div class="kpi-sub">Target: 100/day</div></div>
+    <div class="kpi-card"><div class="kpi-label">X DMs Sent</div><div class="kpi-value purple" id="kpiXDMs">&mdash;</div><div class="kpi-sub">Target: 100/day</div></div>
+    <div class="kpi-card"><div class="kpi-label">Replies</div><div class="kpi-value green" id="kpiReplies">&mdash;</div><div class="kpi-sub">Inbound responses</div></div>
+    <div class="kpi-card"><div class="kpi-label">Conversion</div><div class="kpi-value green" id="kpiConversion">&mdash;</div><div class="kpi-sub">Replies / DMs</div></div>
+    <div class="kpi-card"><div class="kpi-label">Follow-Ups</div><div class="kpi-value" id="kpiFollowUps">&mdash;</div><div class="kpi-sub">Multi-step seq</div></div>
+    <div class="kpi-card"><div class="kpi-label">Avg Lead Score</div><div class="kpi-value" id="kpiAvgScore">&mdash;</div><div class="kpi-sub">/ 100 quality gate</div></div>
+  </div>
+
+  <div class="section-label">Funnel & Distribution</div>
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="chart-title">Daily DM Volume &mdash; 7 Days</div>
+      <div class="chart-sub">Total DMs sent per day</div>
+      <div class="bar-chart" id="barChart"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Engagement Funnel</div>
+      <div class="chart-sub">All-time pipeline</div>
+      <div class="funnel" id="funnelChart"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Platform Split</div>
+      <div class="chart-sub">IG vs X lead distribution</div>
+      <div class="donut-wrap">
+        <div class="donut-svg-wrap">
+          <svg id="donutSvg" width="140" height="140" viewBox="0 0 140 140">
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--border)" stroke-width="18"/>
+            <circle id="donutIG" cx="70" cy="70" r="52" fill="none" stroke="url(#igGrad)" stroke-width="18" stroke-linecap="round" stroke-dasharray="0 327" stroke-dashoffset="82" style="transition:stroke-dasharray 1.2s ease"/>
+            <circle id="donutX" cx="70" cy="70" r="52" fill="none" stroke="#7c3aed" stroke-width="18" stroke-linecap="round" stroke-dasharray="0 327" stroke-dashoffset="0" style="transition:stroke-dasharray 1.2s ease"/>
+            <defs><linearGradient id="igGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f06292"/><stop offset="100%" stop-color="#00e5ff"/></linearGradient></defs>
+          </svg>
+          <div class="donut-center"><div class="donut-center-value" id="donutTotal">&mdash;</div><div class="donut-center-label">TOTAL</div></div>
+        </div>
+        <div class="donut-legend" id="donutLegend"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label">Activity & Lead Quality</div>
+  <div class="bottom-row">
+    <div class="feed-card">
+      <div class="chart-title" style="margin-bottom:4px">Live Activity Feed</div>
+      <div class="chart-sub" style="margin-bottom:16px">Real-time events from sample data</div>
+      <div class="feed-list" id="activityFeed"></div>
+    </div>
+    <div class="feed-card">
+      <div class="chart-title" style="margin-bottom:4px">Top Scored Leads</div>
+      <div class="chart-sub" style="margin-bottom:16px">Highest quality prospects</div>
+      <table class="mini-table">
+        <thead><tr><th>Handle</th><th>Platform</th><th>Score</th><th>Status</th></tr></thead>
+        <tbody id="leadsTable"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  return lines.map(line => {
+    const cells = []; let cur = ''; let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { q = !q; continue; }
+      if (!q && c === ',') { cells.push(cur); cur = ''; continue; }
+      cur += c;
+    }
+    cells.push(cur);
+    return cells;
+  });
+}
+
+function rowsToObjects(rows) {
+  const h = rows[0];
+  return rows.slice(1).map(r => {
+    const o = {};
+    h.forEach((k, i) => { o[k.trim()] = (r[i] || '').trim(); });
+    return o;
+  });
+}
+
+async function loadSampleData() {
+  const [drText, lrText] = await Promise.all([
+    fetch('../sample_output/daily_report.csv').then(r => { if (!r.ok) throw new Error(); return r.text(); }),
+    fetch('../sample_output/leads_sample.csv').then(r => { if (!r.ok) throw new Error(); return r.text(); })
+  ]);
+  const reports = rowsToObjects(parseCSV(drText));
+  const leads = rowsToObjects(parseCSV(lrText)).filter(l => l.username);
+  const last = reports[reports.length - 1];
+  const prev = reports.length > 1 ? reports[reports.length - 2] : last;
+
+  const igToday = parseInt(last.igLeadsToday) || 0;
+  const xToday = parseInt(last.xLeadsToday) || 0;
+  const prevTotal = (parseInt(prev.igLeadsToday) || 0) + (parseInt(prev.xLeadsToday) || 0);
+
+  const igCount = leads.filter(l => l.platform === 'instagram').length;
+  const xCount = leads.filter(l => l.platform === 'twitter').length;
+
+  const handles = leads.map(l => {
+    let status = 'new';
+    if (parseInt(l.followUpStep) >= 2) status = 'fu2';
+    else if (parseInt(l.followUpStep) >= 1) status = 'fu1';
+    else if (l.repliedAt) status = 'replied';
+    else if (l.dmSent === 'true') status = 'sent';
+    else if (l.followedBack === 'true') status = 'followed';
+    return { h: '@' + l.username, p: l.platform, score: parseInt(l.leadScore) || 0, status, loc: l.location };
+  }).sort((a, b) => b.score - a.score);
+
+  const feed = leads.slice(0, 12).map(l => {
+    let type = 'follow', label = 'Lead scraped', icon = '\u25C6';
+    if (l.repliedAt) { type = 'reply'; label = 'Reply from'; icon = '\u21A9'; }
+    else if (l.dmSent === 'true') { type = 'dm'; label = 'DM sent to'; icon = '\u2709'; }
+    else if (l.followedBack === 'true') { type = 'follow'; label = 'Followed back'; icon = '\u2197'; }
+    return { type, icon, label, handle: l.username, platform: l.platform, score: parseInt(l.leadScore) || 0, time: l.location || 'sample' };
+  });
+
+  const totalLeads = parseInt(last.totalLeads) || 0;
+  const totalFollows = parseInt(last.totalFollows) || 0;
+  const totalFB = parseInt(last.totalFollowBacks) || 0;
+  const totalDMs = parseInt(last.totalDMsSent) || 0;
+  const totalReplies = parseInt(last.totalReplies) || 0;
+
+  const weekData = reports.map(d => ({ day: (d.reportDate || '').slice(5), dms: parseInt(d.totalDMsSent) || 0 }));
+
+  return {
+    kpis: {
+      leadsToday: igToday + xToday,
+      leadsDelta: (igToday + xToday) - prevTotal,
+      igFollows: parseInt(last.igFollows) || 0,
+      xFollows: parseInt(last.xFollows) || 0,
+      fbRate: last.followBackRate || '0%',
+      igDMs: parseInt(last.igDMsSent) || 0,
+      xDMs: parseInt(last.xDMsSent) || 0,
+      replies: totalReplies,
+      conversion: last.conversionRate || '0%',
+      followUps: parseInt(last.totalFollowUps) || 0,
+      avgScore: last.avgLeadScore || '0'
+    },
+    weekData,
+    funnel: [
+      { label: 'In database', value: totalLeads, color: '#334155' },
+      { label: 'Followed', value: totalFollows, color: '#4f46e5' },
+      { label: 'Follow-backs', value: totalFB, color: '#7c3aed' },
+      { label: 'DM sent', value: totalDMs, color: '#00b4d8' },
+      { label: 'Reply', value: totalReplies, color: '#10b981' }
+    ],
+    platforms: { instagram: igCount, twitter: xCount, total: Math.max(igCount + xCount, 1) },
+    handles, feed
+  };
+}
+
+function generateMockData() {
+  const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+  const igT = rand(72, 98), xT = rand(50, 70);
+  return {
+    kpis: { leadsToday: igT + xT, leadsDelta: rand(5, 20), igFollows: rand(50, 90), xFollows: rand(30, 60), fbRate: rand(20, 28) + '%', igDMs: rand(20, 50), xDMs: rand(15, 40), replies: rand(4, 12), conversion: rand(9, 15) + '%', followUps: rand(8, 25), avgScore: rand(38, 50) },
+    weekData: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => ({ day: d, dms: rand(30, 70) })),
+    funnel: [
+      { label: 'In database', value: rand(600, 900), color: '#334155' },
+      { label: 'Followed', value: rand(180, 260), color: '#4f46e5' },
+      { label: 'Follow-backs', value: rand(40, 70), color: '#7c3aed' },
+      { label: 'DM sent', value: rand(80, 120), color: '#00b4d8' },
+      { label: 'Reply', value: rand(8, 16), color: '#10b981' }
+    ],
+    platforms: { instagram: rand(4, 6), twitter: rand(3, 5), total: 8 },
+    handles: [
+      { h: '@automateflow_', p: 'instagram', score: rand(70, 90), status: 'sent', loc: 'SF' },
+      { h: '@ai.agency.hq', p: 'instagram', score: rand(65, 82), status: 'replied', loc: 'London' },
+      { h: '@n8nbuilds', p: 'twitter', score: rand(60, 78), status: 'followed', loc: 'NY' },
+      { h: '@leadgenAI', p: 'twitter', score: rand(55, 75), status: 'fu1', loc: 'Toronto' },
+      { h: '@growthbot.io', p: 'instagram', score: rand(50, 70), status: 'fu2', loc: 'LA' },
+    ].sort((a, b) => b.score - a.score),
+    feed: [
+      { type: 'dm', icon: '\u2709', label: 'DM sent to', handle: 'automateflow_', platform: 'instagram', score: 78, time: '3 min ago' },
+      { type: 'follow', icon: '\u2197', label: 'Followed', handle: 'n8nbuilds', platform: 'twitter', score: 68, time: '12 min ago' },
+      { type: 'reply', icon: '\u21A9', label: 'Reply from', handle: 'ai.agency.hq', platform: 'instagram', score: 72, time: '24 min ago' },
+      { type: 'event', icon: '\u26A1', label: 'New post from', handle: 'growthbot.io', platform: 'instagram', score: 71, time: '38 min ago' },
+    ]
+  };
+}
+
+function renderKPIs(k) {
+  const pairs = [
+    ['kpiLeads', k.leadsToday], ['kpiIGFollows', k.igFollows], ['kpiXFollows', k.xFollows],
+    ['kpiFBRate', k.fbRate], ['kpiIGDMs', k.igDMs], ['kpiXDMs', k.xDMs],
+    ['kpiReplies', k.replies], ['kpiConversion', k.conversion],
+    ['kpiFollowUps', k.followUps], ['kpiAvgScore', k.avgScore]
+  ];
+  pairs.forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (typeof val === 'string') el.textContent = val;
+    else animateCount(el, val);
+  });
+  const d = k.leadsDelta;
+  document.getElementById('kpiLeadsDelta').textContent = (d >= 0 ? '\u25B2 ' + d : '\u25BC ' + Math.abs(d)) + ' vs yesterday';
+}
+
+function animateCount(el, target) {
+  const dur = 900, start = performance.now();
+  const step = now => {
+    const p = Math.min((now - start) / dur, 1);
+    el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderBarChart(weekData) {
+  const max = Math.max(...weekData.map(d => d.dms), 1);
+  const colors = weekData.map((_, i) => i === weekData.length - 1 ? '#00e5ff' : '#1e3a5f');
+  document.getElementById('barChart').innerHTML = weekData.map((d, i) =>
+    '<div class="bar-row"><div class="bar-label">' + d.day + '</div><div class="bar-track"><div class="bar-fill" style="width:0%;background:' + colors[i] + '" data-target="' + (d.dms / max * 100).toFixed(1) + '"></div></div><div class="bar-val">' + d.dms + '</div></div>'
+  ).join('');
+  setTimeout(() => document.querySelectorAll('.bar-fill').forEach(el => { el.style.width = el.dataset.target + '%'; }), 100);
+}
+
+function renderFunnel(steps) {
+  const max = Math.max(steps[0].value, 1);
+  document.getElementById('funnelChart').innerHTML = steps.map((s, i) =>
+    (i > 0 ? '<div class="funnel-arrow">\u25BE</div>' : '') +
+    '<div class="funnel-step"><div class="funnel-bar-wrap"><div class="funnel-track"><div class="funnel-fill" style="width:0%;background:' + s.color + '" data-target="' + (s.value / max * 100).toFixed(1) + '"><span>' + s.label + '</span></div></div><div class="funnel-count">' + s.value.toLocaleString() + '</div></div></div>'
+  ).join('');
+  setTimeout(() => document.querySelectorAll('.funnel-fill').forEach(el => { el.style.width = el.dataset.target + '%'; }), 150);
+}
+
+function renderDonut(p) {
+  const circ = 2 * Math.PI * 52;
+  const igPct = p.instagram / p.total, xPct = p.twitter / p.total;
+  document.getElementById('donutTotal').textContent = p.total.toLocaleString();
+  setTimeout(() => {
+    const igArc = igPct * circ, xArc = xPct * circ;
+    document.getElementById('donutIG').setAttribute('stroke-dasharray', igArc + ' ' + (circ - igArc));
+    document.getElementById('donutIG').setAttribute('stroke-dashoffset', '' + circ * 0.25);
+    document.getElementById('donutX').setAttribute('stroke-dasharray', xArc + ' ' + (circ - xArc));
+    document.getElementById('donutX').setAttribute('stroke-dashoffset', '' + (circ * 0.25 - igArc));
+  }, 200);
+  document.getElementById('donutLegend').innerHTML =
+    '<div class="legend-row"><div class="legend-dot" style="background:#f06292"></div><span class="legend-name">Instagram</span><span class="legend-val">' + p.instagram + ' (' + (igPct * 100).toFixed(0) + '%)</span></div>' +
+    '<div class="legend-row"><div class="legend-dot" style="background:#7c3aed"></div><span class="legend-name">X / Twitter</span><span class="legend-val">' + p.twitter + ' (' + (xPct * 100).toFixed(0) + '%)</span></div>';
+}
+
+function renderFeed(feed) {
+  document.getElementById('activityFeed').innerHTML = feed.map((f, i) =>
+    '<div class="feed-item" style="animation-delay:' + (i * 50) + 'ms"><div class="feed-icon ' + f.type + '">' + f.icon + '</div><div class="feed-content"><div class="feed-title">' + f.label + ' <strong>@' + f.handle + '</strong></div><div class="feed-meta"><span class="feed-platform ' + (f.platform === 'instagram' ? 'ig' : 'x') + '">' + (f.platform === 'instagram' ? 'IG' : 'X') + '</span><span>' + f.time + '</span><span class="feed-score">\u25C6 ' + f.score + '</span></div></div></div>'
+  ).join('');
+}
+
+function renderLeadsTable(handles) {
+  document.getElementById('leadsTable').innerHTML = handles.map(h =>
+    '<tr><td style="font-family:var(--mono);font-size:12px;color:var(--accent)">' + h.h + '</td><td><span class="feed-platform ' + (h.p === 'instagram' ? 'ig' : 'x') + '">' + (h.p === 'instagram' ? 'IG' : 'X') + '</span></td><td><div class="score-bar"><div class="score-track"><div class="score-fill" style="width:' + h.score + '%"></div></div><span class="score-num">' + h.score + '</span></div></td><td><span class="status-pill ' + h.status + '">' + h.status + '</span></td></tr>'
+  ).join('');
+}
+
+async function refreshData() {
+  let data;
+  try { data = await loadSampleData(); } catch (e) { data = generateMockData(); }
+  renderKPIs(data.kpis);
+  renderBarChart(data.weekData);
+  renderFunnel(data.funnel);
+  renderDonut(data.platforms);
+  renderFeed(data.feed);
+  renderLeadsTable(data.handles);
+  document.getElementById('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+refreshData();
+setInterval(refreshData, 60000);
+</script>
+</body>
+</html>

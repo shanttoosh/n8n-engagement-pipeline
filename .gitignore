@@ -1,0 +1,7 @@
+.env
+n8n_data/
+*.log
+
+.history/
+venv/
+.venv/

@@ -1,0 +1,19 @@
+Self-hosted n8n (Docker)
+
+1) Start Docker Desktop on Windows and wait until it says "Running".
+
+2) In this folder, run:
+   docker compose up -d
+
+3) Open: http://localhost:5678
+   Create an owner account on first visit (local only).
+
+4) Import workflow.json and connect Google Sheets + SMTP credentials.
+
+5) Stop:
+   docker compose down
+
+Logs:
+   docker compose logs -f n8n
+
+Env vars: edit .env (see .env.example). Never commit .env.
