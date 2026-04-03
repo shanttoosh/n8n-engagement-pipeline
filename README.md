@@ -7,6 +7,222 @@
 ---
 
 ## Architecture Overview
+# Califnco Pipeline Diagrams (P1–P7)
+
+These diagrams use [Mermaid](https://mermaid.js.org/). Preview this file in VS Code/Cursor or GitHub to render them.
+
+---
+
+## 1. Overview — all pipelines and shared state
+
+```mermaid
+flowchart TB
+  subgraph state[Google Sheets]
+    L[(Leads tab)]
+    DR[(Daily Reports)]
+    EL[(Event Log)]
+  end
+
+  subgraph P1[P1 · Daily scrape · every 24h]
+    T1((Trigger))
+    A1[Apify IG hashtags]
+    A2[Apify X search]
+    N1[Normalize + Score IG]
+    N2[Normalize + Score X]
+    M[Merge · Dedupe · cap 100 each]
+    T1 --> A1 --> N1 --> M
+    T1 --> A2 --> N2 --> M
+    M --> L
+  end
+
+  subgraph P2[P2 · Auto-follow · every 30m]
+    T2((Trigger))
+    R2[Read Leads]
+    Q[Quality gate · max 15]
+    F[Follow simulated]
+    T2 --> R2 --> Q --> F --> L
+  end
+
+  subgraph P3[P3 · Follow-back · every 2h]
+    T3((Trigger))
+    R3[Read followed leads]
+    S3[Stub / match followers]
+    U3[Update followedBack]
+    T3 --> R3 --> S3 --> U3 --> L
+  end
+
+  subgraph P4[P4 · First DM · hourly]
+    T4((Trigger))
+    R4[Read Leads]
+    RL[Rate limit 5 per platform]
+    G4[Groq DM]
+    D4[Send DM simulated]
+    T4 --> R4 --> RL --> G4 --> D4 --> L
+  end
+
+  subgraph P5[P5 · Follow-ups · every 6h]
+    T5((Trigger))
+    R5[Read Leads]
+    FU1[Filter FU1]
+    FU2[Filter FU2]
+    G5a[Groq FU1]
+    G5b[Groq FU2]
+    T5 --> R5 --> FU1 --> G5a --> L
+    R5 --> FU2 --> G5b --> L
+  end
+
+  subgraph P6[P6 · Daily report · every 24h]
+    T6((Trigger))
+    R6[Read Leads]
+    C[Compute stats]
+    E[Email HTML]
+    T6 --> R6 --> C --> E
+    C --> DR
+    E --> DR
+  end
+
+  subgraph P7[P7 · Events · every 30m]
+    T7((Trigger))
+    P7a[Apify watched profiles]
+    P7b[Apify our followers]
+    DE[Detect events]
+    G7[Groq event DM]
+    T7 --> P7a --> DE
+    T7 --> P7b --> DE
+    DE --> G7 --> EL
+  end
+
+  L -.-> R2
+  L -.-> R3
+  L -.-> R4
+  L -.-> R5
+  L -.-> R6
+```
+
+*Dotted lines mean “reads from Leads”; solid arrows are the main path.*
+
+---
+
+## 2. P1 — Scrape, score, write
+
+```mermaid
+flowchart LR
+  T((24h))
+  T --> IG[Apify Instagram]
+  T --> X[Apify X]
+  IG --> SI[Score + normalize IG]
+  X --> SX[Score + normalize X]
+  SI --> MERGE[Merge]
+  SX --> MERGE
+  MERGE --> DEDUP[Dedupe · top 100 each]
+  DEDUP --> S[(Leads)]
+```
+
+---
+
+## 3. P2 — Follow
+
+```mermaid
+flowchart LR
+  T((30m))
+  T --> GET[Get rows · Leads]
+  GET --> GATE[Gate · shuffle · max 15]
+  GATE --> SIM[Follow simulated]
+  SIM --> UP[Update Leads]
+```
+
+---
+
+## 4. P3 — Follow-back
+
+```mermaid
+flowchart LR
+  T((2h))
+  T --> GET[Get rows · status followed]
+  GET --> STUB[Stub match followers]
+  STUB --> MATCH[Match follow-backs]
+  MATCH --> IF{Has updates?}
+  IF -->|yes| UP[Update Leads]
+```
+
+---
+
+## 5. P4 — First DM
+
+```mermaid
+flowchart LR
+  T((1h))
+  T --> GET[Get Leads]
+  GET --> RL[5 per platform max]
+  RL --> IF{Rows to DM?}
+  IF -->|yes| G[Groq]
+  G --> EX[Extract text]
+  EX --> SIM[DM simulated]
+  SIM --> UP[Update Leads]
+```
+
+---
+
+## 6. P5 — Follow-up sequence
+
+```mermaid
+flowchart TB
+  T((6h))
+  T --> GET[Get Leads]
+  GET --> FU1[Filter FU1 · test mode]
+  GET --> FU2[Filter FU2 · test mode]
+  FU1 --> G1[Groq FU1]
+  G1 --> S1[Send FU1 simulated]
+  S1 --> UL[Update Leads]
+  FU2 --> G2[Groq FU2]
+  G2 --> S2[Send FU2 simulated]
+  S2 --> UL
+```
+
+---
+
+## 7. P6 — Daily report
+
+```mermaid
+flowchart LR
+  T((24h))
+  T --> GET[Get all Leads]
+  GET --> CALC[Compute KPIs]
+  CALC --> MAIL[Email HTML]
+  CALC --> APP[Append Daily Reports]
+```
+
+---
+
+## 8. P7 — Event detection
+
+```mermaid
+flowchart LR
+  T((30m))
+  T --> A[Apify · watched posts]
+  T --> B[Apify · our followers]
+  A --> DET[Detect events]
+  B --> DET
+  DET --> IF{Event?}
+  IF -->|yes| G[Groq event DM]
+  G --> LOG[Extract + log]
+  LOG --> EL[(Event Log)]
+```
+
+---
+
+## 9. External — Dashboard (not n8n)
+
+```mermaid
+flowchart LR
+  CSV[sample_output CSVs]
+  HTML[dashboard/index.html]
+  CSV --> HTML
+  USER[Browser]
+  HTML --> USER
+```
+
+---
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
