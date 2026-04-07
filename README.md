@@ -1,4 +1,4 @@
-# Califnco AI Automation Intern — Assignment 01
+#  AI Automation 
 ## Scraper + Engagement Bot
 
 > Automated AI-agency prospecting, auto-follow, personalised DM, multi-step follow-up, daily reporting & event detection pipeline
@@ -522,5 +522,3 @@ Call out on camera that Follow + DM Send use the **simulation layer** (documente
 
 ---
 
-*Built for Califnco AI Automation Intern — Assignment 01*
-*Candidate: Shanttoosh*
